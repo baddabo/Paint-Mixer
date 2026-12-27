@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mixbox Studio — Natural Pigment Paint Mixer</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://scrtwpns.com/mixbox.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    input[type="range"] {
+      accent-color: #334155;
+    }
+    .swatch-checker {
+      background-image: linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+        linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+    }
+    .mono {
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+  </style>
+</head>
+<body class="bg-stone-50 text-stone-900 min-h-screen antialiased">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-200">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl shadow-inner border border-black/10" style="background: conic-gradient(from 0deg, #002185, #076D16, #FEEC00, #FF6900, #FF2702, #80022E, #002185);"></div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-stone-900">Mixbox Studio</h1>
+          <p class="text-xs text-stone-500">Natural pigment mixing &amp; palette color matcher</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="engineBadge" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-stone-200 text-stone-700">
+          <span class="w-2 h-2 rounded-full bg-stone-400"></span>
+          Checking Mixbox...
+        </span>
+        <button id="resetPaletteBtn" type="button" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 transition">
+          Reset Default Palette
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 2-column workspace -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- LEFT COLUMN: Palette & Mixer Controls -->
+      <section class="lg:col-span-7 space-y-4">
+        <!-- Add color bar -->
+        <div class="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-stone-800">Your Color Palette</h2>
+            <span id="paletteCount" class="text-xs text-stone-500">0 colors</span>
+          </div>
+
+          <form id="addColorForm" class="flex flex-wrap items-center gap-2">
+            <label class="sr-only" for="newColorPicker">Pick color</label>
+            <input id="newColorPicker" type="color" value="#002185" class="w-10 h-9 p-0.5 rounded-lg border border-stone-300 bg-white cursor-pointer" />
+            <label class="sr-only" for="newColorHex">Hex code</label>
+            <input id="newColorHex" type="text" value="#002185" maxlength="7" placeholder="#002185" class="mono text-sm w-28 px-2.5 py-1.5 rounded-lg border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400" />
+            <label class="sr-only" for="newColorName">Color name</label>
+            <input id="newColorName" type="text" placeholder="Color name (optional)" class="text-sm flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400" />
+            <button type="submit" class="text-sm font-medium px-3.5 py-1.5 rounded-lg bg-stone-900 text-white hover:bg-stone-800 transition">
+              Add Color
+            </button>
+          </form>
+
+          <!-- Quick add presets -->
+          <div class="pt-1">
+            <div class="text-[11px] font-medium text-stone-500 uppercase tracking-wider mb-1.5">Quick-add Mixbox pigments</div>
+            <div id="presetPigments" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- Active Palette Sliders -->
+        <div class="bg-white rounded-2xl border border-stone-200 shadow-sm p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-stone-800">Mix Proportions</h2>
+              <p class="text-xs text-stone-500">Adjust parts to mix using Mixbox latent pigment space</p>
+            </div>
+            <button id="zeroWeightsBtn" type="button" class="text-xs font-medium px-2.5 py-1 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 transition">
+              Zero All
+            </button>
+          </div>
+          <div id="paletteList" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Mix Output + Target Color Matcher -->
+      <section class="lg:col-span-5 space-y-4">
+        <!-- Mix Result Card -->
+        <div class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-stone-100 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-stone-800">Current Mix Result</h2>
+            <button id="saveMixBtn" type="button" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 transition">
+              + Save Mix to Palette
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 divide-x divide-stone-200">
+            <div>
+              <div id="mixboxSwatch" class="h-16 bg-stone-100 transition-colors duration-150"></div>
+              <div class="p-3 space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold uppercase tracking-wide text-stone-500">Mixbox (Pigment)</span>
+                  <button id="copyMixHexBtn" type="button" class="text-[11px] font-medium text-stone-600 hover:text-stone-900 underline">Copy</button>
+                </div>
+                <div id="mixboxHex" class="mono text-sm font-semibold text-stone-900">#000000</div>
+                <div id="mixboxRgb" class="mono text-[11px] text-stone-500">rgb(0, 0, 0)</div>
+              </div>
+            </div>
+            <div>
+              <div id="rgbSwatch" class="h-16 bg-stone-100 transition-colors duration-150"></div>
+              <div class="p-3 space-y-1">
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-stone-500">Standard RGB Mix</div>
+                <div id="rgbHex" class="mono text-sm font-semibold text-stone-900">#000000</div>
+                <div id="rgbRgb" class="mono text-[11px] text-stone-500">rgb(0, 0, 0)</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="mixRecipeSummary" class="px-4 py-2.5 bg-stone-50 border-t border-stone-100 text-xs text-stone-600">
+            Use + and − buttons to mix parts.
+          </div>
+        </div>
+
+        <!-- Target Color Matcher Card -->
+        <div class="bg-white rounded-2xl border border-stone-200 shadow-sm p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-semibold text-stone-800">Target Color Matcher</h2>
+              <p class="text-xs text-stone-500">Pick a goal color and test matching it with your palette</p>
+            </div>
+            <span id="matchBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-stone-100 text-stone-600">
+              --
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="sr-only" for="targetColorPicker">Target color picker</label>
+            <input id="targetColorPicker" type="color" value="#2e8b57" class="w-10 h-9 p-0.5 rounded-lg border border-stone-300 bg-white cursor-pointer" title="Open color picker" />
+            <label class="sr-only" for="targetColorHex">Target hex code</label>
+            <input id="targetColorHex" type="text" value="#2E8B57" maxlength="7" placeholder="#2E8B57" class="mono text-sm w-28 px-2.5 py-1.5 rounded-lg border border-stone-300 focus:outline-none focus:ring-2 focus:ring-stone-400" />
+            <button id="pickTargetBtn" type="button" class="text-xs font-medium px-2.5 py-2 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 transition" title="Open color picker popup">
+              Pick
+            </button>
+            <button id="autoMatchBtn" type="button" class="flex-1 min-w-[120px] text-sm font-medium px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white transition">
+              Auto-Match Palette
+            </button>
+          </div>
+
+          <!-- Side-by-side comparison -->
+          <div class="rounded-xl overflow-hidden border border-stone-200 grid grid-cols-2 divide-x divide-stone-200">
+            <div>
+              <div class="relative">
+                <div id="currentMatchSwatch" class="h-44 bg-stone-100"></div>
+                <span class="absolute bottom-1.5 left-2 text-[11px] font-medium px-1.5 py-0.5 rounded bg-black/55 text-white">Your Mix</span>
+              </div>
+              <div class="p-2.5 space-y-0.5 bg-white">
+                <div id="matchMixHex" class="mono text-xs font-semibold text-stone-900">None</div>
+                <div id="matchMixRgb" class="mono text-[11px] text-stone-500">rgb(--, --, --)</div>
+              </div>
+            </div>
+            <div>
+              <div id="targetSwatchBtn" class="relative cursor-pointer group" title="Click to pick a target color">
+                <div id="targetSwatch" class="h-44 transition"></div>
+                <span class="absolute bottom-1.5 right-2 text-[11px] font-medium px-1.5 py-0.5 rounded bg-black/55 text-white group-hover:bg-black/75 transition">Target · Click to pick</span>
+              </div>
+              <div class="p-2.5 space-y-0.5 bg-white">
+                <div id="targetSwatchHex" class="mono text-xs font-semibold text-stone-900">#2E8B57</div>
+                <div id="targetSwatchRgb" class="mono text-[11px] text-stone-500">rgb(46, 139, 87)</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Delta E readout -->
+          <div class="grid grid-cols-2 gap-3 text-center">
+            <div class="bg-stone-50 rounded-xl p-2.5 border border-stone-100">
+              <div class="text-[11px] text-stone-500">Perceptual Diff (ΔE)</div>
+              <div id="deltaEReadout" class="mono text-lg font-bold text-stone-900">--</div>
+            </div>
+            <div class="bg-stone-50 rounded-xl p-2.5 border border-stone-100">
+              <div class="text-[11px] text-stone-500">Estimated Match</div>
+              <div id="matchPctReadout" class="mono text-lg font-bold text-stone-900">--</div>
+            </div>
+          </div>
+
+          <p id="autoMatchNote" class="text-[11px] text-stone-500 leading-relaxed">
+            Auto-match searches pigment ratios using coordinate descent in Mixbox space to minimize CIELAB ΔE against your target color.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-4 right-4 px-3.5 py-2 rounded-lg bg-stone-900 text-white text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200"></div>
+
+  <script>
+    // Official Mixbox pigment RGB presets from scrtwpns/mixbox documentation
+    const PRESET_PIGMENTS = [
+      // Requested artist pigments
+      { name: 'Lemon Yellow', hex: '#F5E642' },
+      { name: 'Cadmium Yellow Medium', hex: '#F4C52E' },
+      { name: 'Yellow Ochre', hex: '#C49A35' },
+      { name: 'Cadmium Red / Pyrrole Red', hex: '#D83232' },
+      { name: 'Quinacridone Magenta', hex: '#B52B70' },
+      { name: 'Alizarin Crimson', hex: '#8F263D' },
+      { name: 'Dioxazine Purple', hex: '#512D78' },
+      { name: 'Ultramarine Blue', hex: '#393B91' },
+      { name: 'Cerulean Blue', hex: '#438DB5' },
+      { name: 'Phthalo Blue (Green Shade)', hex: '#006B91' },
+      { name: 'Phthalo Green', hex: '#00865A' },
+      { name: 'Viridian Green', hex: '#39866B' },
+      // Official Mixbox documentation presets
+      { name: 'Titanium White', hex: '#FFFFFF' },
+      { name: 'Cadmium Yellow', hex: '#FEEC00' },
+      { name: 'Hansa Yellow', hex: '#FCD300' },
+      { name: 'Cadmium Orange', hex: '#FF6900' },
+      { name: 'Cadmium Red', hex: '#FF2702' },
+      { name: 'Cobalt Violet', hex: '#4E0042' },
+      { name: 'Cobalt Blue', hex: '#002185' },
+      { name: 'Phthalo Blue', hex: '#0D1B44' },
+      { name: 'Permanent Green', hex: '#076D16' },
+      { name: 'Sap Green', hex: '#6B9404' },
+      { name: 'Burnt Sienna', hex: '#7B4800' },
+      { name: 'Lamp Black', hex: '#1A1A1A' }
+    ];
+
+    const DEFAULT_PALETTE = [
+      { id: 'w1', name: 'Titanium White', hex: '#FFFFFF', weight: 0 },
+      { id: 'y1', name: 'Cadmium Yellow', hex: '#FEEC00', weight: 1 },
+      { id: 'b1', name: 'Cobalt Blue', hex: '#002185', weight: 1 },
+      { id: 'r1', name: 'Cadmium Red', hex: '#FF2702', weight: 0 },
+      { id: 's1', name: 'Burnt Sienna', hex: '#7B4800', weight: 0 },
+      { id: 'k1', name: 'Lamp Black', hex: '#1A1A1A', weight: 0 }
+    ];
+
+    let state = {
+      palette: JSON.parse(JSON.stringify(DEFAULT_PALETTE)),
+      targetHex: '#2E8B57',
+      lastMixHex: '#000000',
+      nextId: 1
+    };
+
+    // Load saved palette if available
+    try {
+      const saved = localStorage.getItem('mixbox_studio_state_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.palette) && parsed.palette.length > 0) {
+          state.palette = parsed.palette;
+        }
+        if (typeof parsed.targetHex === 'string' && isValidHex(parsed.targetHex)) {
+          state.targetHex = parsed.targetHex.toUpperCase();
+        }
+      }
+    } catch (_) {}
+
+    function saveState() {
+      try {
+        localStorage.setItem('mixbox_studio_state_v2', JSON.stringify({
+          palette: state.palette,
+          targetHex: state.targetHex
+        }));
+      } catch (_) {}
+    }
+
+    function hasMixbox() {
+      return typeof window.mixbox !== 'undefined' &&
+        typeof window.mixbox.rgbToLatent === 'function' &&
+        typeof window.mixbox.latentToRgb === 'function';
+    }
+
+    function isValidHex(hex) {
+      return /^#[0-9A-Fa-f]{6}$/.test(hex);
+    }
+
+    function normalizeHex(raw) {
+      let s = (raw || '').trim();
+      if (!s.startsWith('#')) s = '#' + s;
+      if (/^#[0-9A-Fa-f]{3}$/.test(s)) {
+        s = '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+      }
+      return isValidHex(s) ? s.toUpperCase() : null;
+    }
+
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16)
+      ];
+    }
+
+    function rgbToHex(r, g, b) {
+      const toHex = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+      return ('#' + toHex(r) + toHex(g) + toHex(b)).toUpperCase();
+    }
+
+    function parseRgbString(str) {
+      if (Array.isArray(str)) return str;
+      const m = String(str).match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+      if (!m) return [0, 0, 0];
+      return [Number(m[1]), Number(m[2]), Number(m[3])];
+    }
+
+    // sRGB -> CIELAB for Delta E (CIE76) perceptual distance
+    function rgbToLab(r, g, b) {
+      const lin = (c) => {
+        const v = c / 255;
+        return v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92;
+      };
+      const rl = lin(r), gl = lin(g), bl = lin(b);
+      let x = (rl * 0.4124 + gl * 0.3576 + bl * 0.1805) / 0.95047;
+      let y = (rl * 0.2126 + gl * 0.7152 + bl * 0.0722) / 1.00000;
+      let z = (rl * 0.0193 + gl * 0.1192 + bl * 0.9505) / 1.08883;
+      const f = (t) => t > 0.008856 ? Math.cbrt(t) : (7.787 * t) + (16 / 116);
+      x = f(x); y = f(y); z = f(z);
+      return [(116 * y) - 16, 500 * (x - y), 200 * (y - z)];
+    }
+
+    function deltaE76(rgb1, rgb2) {
+      const a = rgbToLab(rgb1[0], rgb1[1], rgb1[2]);
+      const b = rgbToLab(rgb2[0], rgb2[1], rgb2[2]);
+      return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    }
+
+    function computeRgbMix(palette, weights) {
+      let total = 0;
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < palette.length; i++) {
+        const w = weights[i] || 0;
+        if (w <= 0) continue;
+        const [pr, pg, pb] = hexToRgb(palette[i].hex);
+        r += pr * w;
+        g += pg * w;
+        b += pb * w;
+        total += w;
+      }
+      if (total <= 0) return null;
+      return [Math.round(r / total), Math.round(g / total), Math.round(b / total)];
+    }
+
+    function computeMixboxMix(palette, weights, precomputedLatents) {
+      let total = 0;
+      for (let i = 0; i < weights.length; i++) total += Math.max(0, weights[i] || 0);
+      if (total <= 0) return null;
+
+      if (!hasMixbox()) {
+        return computeRgbMix(palette, weights);
+      }
+
+      const zMix = new Array(window.mixbox.LATENT_SIZE).fill(0);
+      for (let i = 0; i < palette.length; i++) {
+        const w = (weights[i] || 0) / total;
+        if (w <= 0) continue;
+        const z = precomputedLatents ? precomputedLatents[i] : window.mixbox.rgbToLatent(hexToRgb(palette[i].hex));
+        for (let k = 0; k < zMix.length; k++) {
+          zMix[k] += z[k] * w;
+        }
+      }
+      return parseRgbString(window.mixbox.latentToRgb(zMix));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add('opacity-0'), 1800);
+    }
+
+    function updateEngineBadge() {
+      const badge = document.getElementById('engineBadge');
+      if (hasMixbox()) {
+        badge.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200';
+        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>Mixbox Engine Active';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200';
+        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span>RGB Fallback (mixbox.js not loaded)';
+      }
+    }
+
+    function renderPresets() {
+      const container = document.getElementById('presetPigments');
+      container.innerHTML = '';
+      PRESET_PIGMENTS.forEach((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-1 rounded-full border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 transition';
+        btn.innerHTML = `<span class="w-3 h-3 rounded-full border border-black/15 shrink-0" style="background:${p.hex}"></span>${p.name}`;
+        btn.addEventListener('click', () => {
+          state.palette.push({
+            id: 'c' + Date.now() + '_' + (state.nextId++),
+            name: p.name,
+            hex: p.hex,
+            weight: 0
+          });
+          saveState();
+          renderPalette();
+          updateMixOutputs();
+          showToast(`Added ${p.name}`);
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function renderPalette() {
+      const list = document.getElementById('paletteList');
+      document.getElementById('paletteCount').textContent = `${state.palette.length} color${state.palette.length === 1 ? '' : 's'}`;
+      list.innerHTML = '';
+
+      if (state.palette.length === 0) {
+        list.innerHTML = '<div class="text-xs text-stone-500 py-6 text-center">No colors in your palette yet. Add one above or click a preset pigment.</div>';
+        return;
+      }
+
+      const total = state.palette.reduce((sum, item) => sum + (Number(item.weight) || 0), 0);
+
+      state.palette.forEach((item) => {
+        const pct = total > 0 ? Math.round(((Number(item.weight) || 0) / total) * 100) : 0;
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-3 p-2.5 rounded-xl border border-stone-200 bg-stone-50/70';
+
+        const colorInput = document.createElement('input');
+        colorInput.type = 'color';
+        colorInput.value = item.hex;
+        colorInput.className = 'w-9 h-9 p-0.5 rounded-lg border border-stone-300 bg-white cursor-pointer shrink-0';
+        colorInput.addEventListener('input', (e) => {
+          item.hex = e.target.value.toUpperCase();
+          hexLabel.textContent = item.hex;
+          saveState();
+          updateMixOutputs();
+        });
+
+        const info = document.createElement('div');
+        info.className = 'min-w-[110px] max-w-[150px] shrink-0';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'text-xs font-semibold text-stone-800 truncate';
+        nameEl.textContent = item.name;
+        const hexLabel = document.createElement('div');
+        hexLabel.className = 'mono text-[11px] text-stone-500';
+        hexLabel.textContent = item.hex;
+        info.appendChild(nameEl);
+        info.appendChild(hexLabel);
+
+        const sliderWrap = document.createElement('div');
+        sliderWrap.className = 'flex-1 flex items-center justify-end gap-2 min-w-[140px]';
+
+        const minusBtn = document.createElement('button');
+        minusBtn.type = 'button';
+        minusBtn.textContent = '−';
+        minusBtn.title = `Remove 1 part ${item.name}`;
+        minusBtn.className = 'w-8 h-8 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 active:bg-stone-200 text-stone-800 font-bold text-base leading-none flex items-center justify-center transition shrink-0';
+
+        const partsLabel = document.createElement('span');
+        partsLabel.className = 'mono text-xs font-semibold text-stone-900 w-16 text-center shrink-0';
+        partsLabel.dataset.partsId = item.id;
+        const w = Math.max(0, Math.round(Number(item.weight) || 0));
+        partsLabel.textContent = `${w} ${w === 1 ? 'part' : 'parts'}`;
+
+        const plusBtn = document.createElement('button');
+        plusBtn.type = 'button';
+        plusBtn.textContent = '+';
+        plusBtn.title = `Add 1 part ${item.name}`;
+        plusBtn.className = 'w-8 h-8 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 active:bg-stone-200 text-stone-800 font-bold text-base leading-none flex items-center justify-center transition shrink-0';
+
+        const pctLabel = document.createElement('span');
+        pctLabel.className = 'mono text-xs font-semibold px-2 py-1 rounded-md bg-stone-200/80 text-stone-800 w-12 text-center shrink-0';
+        pctLabel.dataset.weightId = item.id;
+        pctLabel.textContent = `${pct}%`;
+
+        minusBtn.addEventListener('click', () => {
+          item.weight = Math.max(0, Math.round(Number(item.weight) || 0) - 1);
+          saveState();
+          updateWeightLabels();
+          updateMixOutputs();
+        });
+
+        plusBtn.addEventListener('click', () => {
+          item.weight = Math.round(Number(item.weight) || 0) + 1;
+          saveState();
+          updateWeightLabels();
+          updateMixOutputs();
+        });
+
+        sliderWrap.appendChild(minusBtn);
+        sliderWrap.appendChild(partsLabel);
+        sliderWrap.appendChild(plusBtn);
+        sliderWrap.appendChild(pctLabel);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.title = `Remove ${item.name}`;
+        removeBtn.className = 'w-7 h-7 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition shrink-0';
+        removeBtn.textContent = '×';
+        removeBtn.addEventListener('click', () => {
+          state.palette = state.palette.filter((p) => p.id !== item.id);
+          saveState();
+          renderPalette();
+          updateMixOutputs();
+        });
+
+        row.appendChild(colorInput);
+        row.appendChild(info);
+        row.appendChild(sliderWrap);
+        row.appendChild(removeBtn);
+        list.appendChild(row);
+      });
+    }
+
+    function updateWeightLabels() {
+      const total = state.palette.reduce((sum, item) => sum + Math.max(0, Math.round(Number(item.weight) || 0)), 0);
+      state.palette.forEach((item) => {
+        const w = Math.max(0, Math.round(Number(item.weight) || 0));
+        const pctEl = document.querySelector(`[data-weight-id="${item.id}"]`);
+        const partsEl = document.querySelector(`[data-parts-id="${item.id}"]`);
+        if (partsEl) partsEl.textContent = `${w} ${w === 1 ? 'part' : 'parts'}`;
+        if (pctEl) {
+          const pct = total > 0 ? Math.round((w / total) * 100) : 0;
+          pctEl.textContent = `${pct}%`;
+        }
+      });
+    }
+
+    function updateMixOutputs() {
+      const weights = state.palette.map((p) => Number(p.weight) || 0);
+      const total = weights.reduce((a, b) => a + b, 0);
+
+      const mixboxSwatch = document.getElementById('mixboxSwatch');
+      const rgbSwatch = document.getElementById('rgbSwatch');
+      const mixboxHexEl = document.getElementById('mixboxHex');
+      const mixboxRgbEl = document.getElementById('mixboxRgb');
+      const rgbHexEl = document.getElementById('rgbHex');
+      const rgbRgbEl = document.getElementById('rgbRgb');
+      const recipeEl = document.getElementById('mixRecipeSummary');
+      const currentMatchSwatch = document.getElementById('currentMatchSwatch');
+      const targetSwatch = document.getElementById('targetSwatch');
+      const deltaEReadout = document.getElementById('deltaEReadout');
+      const matchPctReadout = document.getElementById('matchPctReadout');
+      const matchBadge = document.getElementById('matchBadge');
+
+      targetSwatch.style.backgroundColor = state.targetHex;
+      const tRgb = hexToRgb(state.targetHex);
+      document.getElementById('targetSwatchHex').textContent = state.targetHex;
+      document.getElementById('targetSwatchRgb').textContent = `rgb(${tRgb[0]}, ${tRgb[1]}, ${tRgb[2]})`;
+
+      if (total <= 0) {
+        mixboxSwatch.style.backgroundColor = '#f5f5f4';
+        rgbSwatch.style.backgroundColor = '#f5f5f4';
+        currentMatchSwatch.style.backgroundColor = '#f5f5f4';
+        mixboxHexEl.textContent = 'None';
+        mixboxRgbEl.textContent = 'rgb(--, --, --)';
+        rgbHexEl.textContent = 'None';
+        rgbRgbEl.textContent = 'rgb(--, --, --)';
+        recipeEl.textContent = 'Click + on one or more colors to mix paint.';
+        document.getElementById('matchMixHex').textContent = 'None';
+        document.getElementById('matchMixRgb').textContent = 'rgb(--, --, --)';
+        deltaEReadout.textContent = '--';
+        matchPctReadout.textContent = '--';
+        matchBadge.textContent = 'No Mix';
+        matchBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-stone-100 text-stone-600';
+        return;
+      }
+
+      const mbRgb = computeMixboxMix(state.palette, weights);
+      const linRgb = computeRgbMix(state.palette, weights);
+      const mbHex = rgbToHex(mbRgb[0], mbRgb[1], mbRgb[2]);
+      const linHex = rgbToHex(linRgb[0], linRgb[1], linRgb[2]);
+      state.lastMixHex = mbHex;
+
+      mixboxSwatch.style.backgroundColor = mbHex;
+      rgbSwatch.style.backgroundColor = linHex;
+      currentMatchSwatch.style.backgroundColor = mbHex;
+
+      mixboxHexEl.textContent = mbHex;
+      mixboxRgbEl.textContent = `rgb(${mbRgb[0]}, ${mbRgb[1]}, ${mbRgb[2]})`;
+      document.getElementById('matchMixHex').textContent = mbHex;
+      document.getElementById('matchMixRgb').textContent = `rgb(${mbRgb[0]}, ${mbRgb[1]}, ${mbRgb[2]})`;
+      rgbHexEl.textContent = linHex;
+      rgbRgbEl.textContent = `rgb(${linRgb[0]}, ${linRgb[1]}, ${linRgb[2]})`;
+
+      const parts = state.palette
+        .filter((p) => (Number(p.weight) || 0) > 0)
+        .sort((a, b) => b.weight - a.weight)
+        .map((p) => `${Math.round((p.weight / total) * 100)}% ${p.name}`);
+      recipeEl.textContent = 'Recipe: ' + parts.join(' + ');
+
+      // Delta E against target
+      const targetRgb = hexToRgb(state.targetHex);
+      const dE = deltaE76(targetRgb, mbRgb);
+      const estMatch = Math.max(0, Math.min(100, Math.round(100 - dE * 1.6)));
+      deltaEReadout.textContent = dE.toFixed(1);
+      matchPctReadout.textContent = `${estMatch}%`;
+
+      if (dE < 2.5) {
+        matchBadge.textContent = 'Virtually Exact';
+        matchBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+      } else if (dE < 6) {
+        matchBadge.textContent = 'Very Close';
+        matchBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-teal-100 text-teal-800';
+      } else if (dE < 14) {
+        matchBadge.textContent = 'Fair Match';
+        matchBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+      } else {
+        matchBadge.textContent = 'Far Off';
+        matchBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800';
+      }
+    }
+
+    // Fast coordinate-descent optimizer over normalized Mixbox weights
+    function autoMatchTarget() {
+      if (state.palette.length === 0) {
+        showToast('Add colors to your palette first.');
+        return;
+      }
+
+      const targetRgb = hexToRgb(state.targetHex);
+      const n = state.palette.length;
+      const latents = hasMixbox()
+        ? state.palette.map((p) => window.mixbox.rgbToLatent(hexToRgb(p.hex)))
+        : null;
+
+      function score(weights) {
+        const mixed = computeMixboxMix(state.palette, weights, latents);
+        if (!mixed) return 1e9;
+        return deltaE76(targetRgb, mixed);
+      }
+
+      // Initialize from best single pigment in palette
+      let bestWeights = new Array(n).fill(0);
+      let bestErr = 1e9;
+      for (let i = 0; i < n; i++) {
+        const w = new Array(n).fill(0);
+        w[i] = 1;
+        const err = score(w);
+        if (err < bestErr) {
+          bestErr = err;
+          bestWeights = w;
+        }
+      }
+
+      // Multi-scale coordinate descent with simplex normalization
+      const steps = [0.5, 0.25, 0.12, 0.06, 0.03, 0.01];
+      for (const step of steps) {
+        for (let iter = 0; iter < 12; iter++) {
+          let improved = false;
+          for (let i = 0; i < n; i++) {
+            for (const dir of [step, -step]) {
+              const cand = bestWeights.slice();
+              cand[i] = Math.max(0, cand[i] + dir);
+              const sum = cand.reduce((a, b) => a + b, 0);
+              if (sum <= 0) continue;
+              const err = score(cand);
+              if (err + 1e-4 < bestErr) {
+                bestErr = err;
+                bestWeights = cand;
+                improved = true;
+              }
+            }
+          }
+          if (!improved) break;
+        }
+      }
+
+      // Normalize to readable integer parts (roughly 10 total parts)
+      const total = bestWeights.reduce((a, b) => a + b, 0) || 1;
+      state.palette.forEach((item, i) => {
+        item.weight = Math.round((bestWeights[i] / total) * 10);
+      });
+
+      saveState();
+      renderPalette();
+      updateMixOutputs();
+      showToast(`Matched target (ΔE ${bestErr.toFixed(1)})`);
+    }
+
+    // Event bindings
+    function bindEvents() {
+      const newPicker = document.getElementById('newColorPicker');
+      const newHex = document.getElementById('newColorHex');
+      const newName = document.getElementById('newColorName');
+
+      newPicker.addEventListener('input', () => {
+        newHex.value = newPicker.value.toUpperCase();
+      });
+      newHex.addEventListener('input', () => {
+        const norm = normalizeHex(newHex.value);
+        if (norm) newPicker.value = norm;
+      });
+
+      document.getElementById('addColorForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const norm = normalizeHex(newHex.value) || normalizeHex(newPicker.value);
+        if (!norm) {
+          showToast('Enter a valid hex code like #002185');
+          return;
+        }
+        state.palette.push({
+          id: 'c' + Date.now() + '_' + (state.nextId++),
+          name: newName.value.trim() || norm,
+          hex: norm,
+          weight: 1
+        });
+        newName.value = '';
+        saveState();
+        renderPalette();
+        updateMixOutputs();
+        showToast(`Added ${norm}`);
+      });
+
+      const targetPicker = document.getElementById('targetColorPicker');
+      const targetHex = document.getElementById('targetColorHex');
+      targetPicker.value = state.targetHex;
+      targetHex.value = state.targetHex;
+
+      targetPicker.addEventListener('input', () => {
+        state.targetHex = targetPicker.value.toUpperCase();
+        targetHex.value = state.targetHex;
+        saveState();
+        updateMixOutputs();
+      });
+      targetHex.addEventListener('input', () => {
+        const norm = normalizeHex(targetHex.value);
+        if (norm) {
+          state.targetHex = norm;
+          targetPicker.value = norm;
+          saveState();
+          updateMixOutputs();
+        }
+      });
+
+      document.getElementById('pickTargetBtn').addEventListener('click', () => {
+        targetPicker.click();
+      });
+      document.getElementById('targetSwatchBtn').addEventListener('click', () => {
+        targetPicker.click();
+      });
+
+      document.getElementById('autoMatchBtn').addEventListener('click', autoMatchTarget);
+
+      document.getElementById('zeroWeightsBtn').addEventListener('click', () => {
+        state.palette.forEach((p) => (p.weight = 0));
+        saveState();
+        renderPalette();
+        updateMixOutputs();
+      });
+
+      document.getElementById('resetPaletteBtn').addEventListener('click', () => {
+        state.palette = JSON.parse(JSON.stringify(DEFAULT_PALETTE));
+        saveState();
+        renderPalette();
+        updateMixOutputs();
+        showToast('Palette reset to default primaries');
+      });
+
+      document.getElementById('saveMixBtn').addEventListener('click', () => {
+        if (!isValidHex(state.lastMixHex)) return;
+        state.palette.push({
+          id: 'm' + Date.now() + '_' + (state.nextId++),
+          name: 'Custom Mix',
+          hex: state.lastMixHex,
+          weight: 0
+        });
+        saveState();
+        renderPalette();
+        showToast(`Saved ${state.lastMixHex} to palette`);
+      });
+
+      document.getElementById('copyMixHexBtn').addEventListener('click', () => {
+        const text = state.lastMixHex;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(`Copied ${text}`)).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      });
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Copied ${text}`);
+      } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    function init() {
+      updateEngineBadge();
+      renderPresets();
+      renderPalette();
+      bindEvents();
+      updateMixOutputs();
+    }
+
+    init();
+  </script>
+</body>
+</html>
